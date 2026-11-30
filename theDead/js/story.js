@@ -31,7 +31,7 @@ const CROW=[56,1];                             /* xà beng: góc đông-bắc kh
 const NEWS=[55,1];                             /* tờ báo cũ: ngay cạnh xà beng */
 const PRY_T=2.2;                               /* thời gian cạy cửa (giây) */
 const NEWS_IMG='';                             /* nếu có ảnh tờ báo thật, ví dụ '../img/tinmoi.jpg' thì điền vào đây */
-const NOTE_TXT='Cửa tủ đông bị đóng băng rồi, nhưng tôi không nhớ ***** đã để chiếc xà beng cậy mở tủ đông ở đâu trong tầng hầm...';
+const NOTE_TXT='Cửa tủ đông bị đóng băng rồi. Xà beng mới thì ở văn phòng thuyền trưởng, nhưng ông ta bảo với tôi là chưa phải lúc bổ sung thực phẩm nên chưa thể lấy. Tuy nhiên, ở dưới tầng hầm có chiếc xà beng cũ bị ****** bỏ lại ở đâu đó thì phải...';
 const NEWS_HEAD='Du khách nữ mất tích trên du thuyền Danova cách đây 13 năm vẫn chưa được tìm thấy';
 const NEWS_SUB='Các du khách trên thuyền cho hay, trước khi mất tích có thấy cô đi cùng một nhóm ***** lên thuyền và xích mích.';
 
@@ -711,4 +711,139 @@ if(typeof YT.rebuild==='function'){const rb=YT.rebuild;YT.rebuild=function(){rb(
 try{ensure()}catch(e){oops('init',e)}
 window.hiddenFreezer={state:()=>S2,open:()=>{const f=flo();if(f&&f.hid&&!S2.open){S2.open=1;save();openC(f,true)}}};
 console.log('[hidfreezer] đã nạp OK (tủ đông ẩn sau 2 kệ trống)');
+})();
+
+
+
+
+
+
+/* ===== captainrack: TỦ DỤNG CỤ (XÀ BENG MỚI) TRONG PHÒNG LÁI + THUYỀN TRƯỞNG CẤM ĐỘNG VÀO =====
+   Dán CUỐI story.js. Không cần sửa file khác.
+   - Tường tây phòng lái (lx 53, ly 13..14) có tủ dụng cụ treo xà beng mới.
+   - E gần tủ: thuyền trưởng ngăn lại ("cấm du khách mang đồ sắc nhọn ra ngoài").
+   - Thuyền trưởng tạm thời KHÔNG đi tuần ngoài boong (luôn ở phòng lái) cho tới khi có cách dụ ra.
+   - Sau này: window.captainRack.free(1) + thuyền trưởng đã rời phòng lái thì E sẽ nhặt được xà beng. */
+(()=>{
+const need=['allPl','step','gen','mkPeople','cap','hs','ins','frame','think'];
+const miss=need.filter(n=>{try{return new Function('return typeof '+n)()==='undefined'}catch(_){return true}});
+if(miss.length||!window.yachtDream||!window.ITEMS||typeof window.giveItem!=='function'){console.warn('captainrack: thiếu '+miss.join(', '));return}
+
+const YT=window.yachtDream,F0=27,FM=32,BF=3,DX0=14,DY0=12;
+const AX=l=>DX0+l,AY=l=>DY0+l;
+const KEY='deadisland:capcrow';
+const RK={x:53,y:13};                           /* ô tường tây đặt tủ (cao 2 ô: ly 13..14) */
+const NOGO=[['Đừng động vào!','Cấm du khách mang','đồ sắc nhọn ra ngoài.'],['Đó là đồ nghề của tàu,','quý khách không','được mang đi.'],['Tôi đã nói rồi,','đừng động vào','tủ dụng cụ!']];
+const NOGO_CAP=['Đừng động vào! Du thuyền cấm du khách mang đồ sắc nhọn ra ngoài.','Đó là đồ nghề của tàu, quý khách không được mang đi.','Tôi đã nói rồi, đừng động vào tủ dụng cụ của tôi!'];
+const R=(c,a,b,w,h)=>{cx.fillStyle=c;cx.fillRect(Math.round(a),Math.round(b),w,h)};
+const mkc=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const warned={};const oops=(n,e)=>{if(!warned[n]){warned[n]=1;console.error('[capcrow] lỗi trong '+n+':',e)}};
+const isB=f=>f===F0+BF||f===FM+BF;
+const curP=()=>state==='island'?(ins.find(p=>p.pl===sel&&isB(p.fl))||null):null;
+const rkPos=()=>[(AX(54)+.5)*T,(AY(RK.y)+1)*T];
+
+/* ---------- trạng thái ---------- */
+let S={seed:0,free:0,taken:0,n:0};
+function load(){try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.seed===seed){S=o;return}}catch(_){}S={seed,free:0,taken:0,n:0}}
+function save(){S.seed=seed;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}}
+load();
+
+/* ---------- thuyền trưởng ---------- */
+const capOf=P=>ins.find(p=>(p.crew||p.mcrew)&&p.look==='captain'&&p.fl===P.fl)||null;
+function capInside(P){
+  const c=capOf(P);if(!c)return false;
+  const lx=c.x/T-DX0,ly=c.y/T-DY0;return lx>=53&&lx<=65&&ly>=7&&ly<=21}
+const _think=think;
+think=function(p){
+  const r=_think(p);
+  try{
+    if(p&&p.crew&&p.task==='cap'&&!S.free&&p.goal&&p.goal.kind==='patrol'){
+      const f=YT.floors()[BF],B=f&&f.bridge;
+      if(B&&B.helm){p.goal={fl:p.fl,x:B.helm[0],y:B.helm[1],kind:'helm'};p.path=[]}}
+  }catch(e){oops('think',e)}
+  return r};
+
+/* ---------- vẽ 2D (nhìn từ trên xuống) ---------- */
+function draw2D(){
+  const vw=CW/IS,vh=CH/IS,X=AX(RK.x)*T,Y=AY(RK.y)*T;
+  if(X+14<camX||X-6>camX+vw||Y+20<camY||Y-6>camY+vh)return;
+  if(!S.taken){
+    cx.save();cx.globalCompositeOperation='lighter';
+    const g=cx.createRadialGradient(X+6,Y+8,2,X+6,Y+8,20);
+    g.addColorStop(0,'rgba(255,210,90,'+(.2+.06*Math.sin(frame*.1)).toFixed(3)+')');g.addColorStop(1,'rgba(255,210,90,0)');
+    cx.fillStyle=g;cx.fillRect(X-14,Y-12,40,40);cx.restore();cx.globalAlpha=1}
+  R('rgba(0,0,0,.3)',X+10,Y+2,2,16);
+  R('#0b0f18',X-1,Y-1,12,18);R('#3b4252',X,Y,10,16);R('#5a6579',X,Y,10,1);R('#2a303c',X,Y+15,10,1);
+  R('#8892a4',X+1,Y+3,8,1);R('#8892a4',X+1,Y+11,8,1);          /* thanh móc */
+  R('#ffd23f',X+1,Y+1,2,1);R('#14161c',X+2,Y+1,1,1);          /* biển cảnh báo */
+  R('#c9a04c',X+7,Y+4,1,5);R('#c9a04c',X+6,Y+4,3,1);           /* búa nhỏ */
+  if(!S.taken){
+    R('#14161c',X+4,Y+3,2,11);R('#14161c',X+3,Y+3,2,1);R('#14161c',X+3,Y+4,1,1);
+    R('#9aa2b0',X+4,Y+4,1,8);R('#c0392b',X+4,Y+13,2,1)}
+  if(!S.free)R('#e04040',X+7,Y+11,2,2);                         /* ổ khóa */
+  else R('#4ae04a',X+7,Y+11,2,2)}
+
+/* ---------- 3D (góc nhìn thứ nhất): billboard tủ ---------- */
+const IMG=[];
+function rackImg(taken){
+  const k=taken?1:0;if(IMG[k])return IMG[k];
+  const c=mkc(32,64),g=c.getContext('2d'),f=(col,x,y,w,h)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
+  f('#0b0f18',0,0,32,64);f('#3b4252',2,2,28,60);f('#5a6579',2,2,28,2);f('#2a303c',2,60,28,2);
+  f('#8892a4',4,14,24,2);f('#8892a4',4,44,24,2);
+  f('#ffd23f',5,5,6,5);f('#14161c',7,6,2,3);f('#14161c',7,9,2,1);
+  f('#c9a04c',22,16,3,18);f('#c9a04c',19,16,9,3);
+  if(!taken){f('#14161c',12,12,6,44);f('#14161c',8,12,6,4);f('#14161c',8,16,3,4);f('#9aa2b0',13,16,2,34);f('#c0392b',12,54,6,3)}
+  f(taken?'#4ae04a':'#e04040',22,48,6,6);
+  return IMG[k]=c}
+let GB=false;
+function hookBills(){
+  if(GB||!window.GMEM||typeof GMEM.bills!=='function'||GMEM.__cr)return;
+  GMEM.__cr=1;GB=true;
+  const b0=GMEM.bills;
+  GMEM.bills=function(P,B){b0(P,B);try{bills(P,B)}catch(e){oops('bills',e)}}}
+function bills(P,B){
+  if(P.fl!==FM+BF)return;
+  const[x,y]=rkPos();if(Math.abs(x-P.x)>260||Math.abs(y-P.y)>260)return;
+  B.push({x:x-3,y,img:rackImg(!!S.taken),wT:.5,hT:1,pad:-.25,a:1})}
+
+/* ---------- tương tác ---------- */
+const near=P=>{const c=rkPos();return Math.hypot(P.x-c[0],P.y-c[1])<24};
+const modal=()=>{const a=$('abAsk'),iv=$('inv'),rd=$('cdRead');return !!TK||!!trans||!!(a&&!a.hidden)||!!(iv&&!iv.hidden)||!!(rd&&!rd.hidden)};
+function act(P){
+  if(S.taken){cap('Tủ dụng cụ giờ chỉ còn những móc trống.');return}
+  if(!S.free||capInside(P)){                           /* thuyền trưởng còn ở trong phòng -> ngăn lại */
+    const i=S.n%NOGO.length;S.n++;
+    const c=capOf(P);if(c){c.shout=NOGO[i];c.sT=4;c.wait=Math.max(c.wait||0,120)}
+    cap('Thuyền trưởng: "'+NOGO_CAP[i]+'"');return}
+  if(window.giveItem(P.pl,'crowbar')){S.taken=1;save();cap('Không có ai canh chừng, bạn nhanh tay lấy chiếc xà beng mới khỏi tủ dụng cụ.')}}
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.repeat||e.key.toLowerCase()!=='e'||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(state!=='island'||modal())return;
+  const P=curP();if(!P||P.cl||P.mcl||P.gk||!near(P))return;
+  e.stopImmediatePropagation();e.preventDefault();act(P)},true);
+const sty=document.createElement('style');
+sty.textContent='#cbHint{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);padding:6px 12px;background:rgba(0,0,0,.75);border:2px solid #ffd23f;color:#fff;font:600 13px monospace;z-index:20;pointer-events:none;white-space:nowrap;line-height:1.4}';
+document.head.appendChild(sty);
+const hi=document.createElement('div');hi.id='cbHint';hi.hidden=true;$('stage').appendChild(hi);
+setInterval(()=>{
+  try{
+    const P=curP();let txt='';
+    if(P&&!P.cl&&!P.mcl&&!modal()&&near(P))txt=S.taken?'E: Tủ dụng cụ (trống)':'E: Lấy xà beng';
+    hi.hidden=!txt;if(txt)hi.textContent=txt
+  }catch(e){oops('hint',e)}},100);
+
+/* ---------- vòng lặp + vòng đời ---------- */
+function tick(dt){
+  hookBills();
+  const f=YT.floors()[BF];
+  if(f&&f.bridge&&!f.bridge.off&&!f.capRack){f.capRack=1;f.DEC.push(()=>{try{draw2D()}catch(e){oops('draw2D',e)}})}
+  ins.forEach(p=>{if(p.mcrew&&p.sT>0){p.sT-=dt;if(p.sT<=0)p.shout=null}})}
+const _step=step;
+step=function(){_step();if(state!=='island')return;try{tick(Math.min(.25,DM||.016))}catch(e){oops('tick',e)}};
+const _gen=gen;
+gen=function(sd){_gen(sd);load()};
+const _mk=mkPeople;
+mkPeople=function(){_mk();S={seed,free:0,taken:0,n:0};save()};
+window.captainRack={state:()=>S,free:v=>{S.free=v?1:0;save()},inside:()=>{const P=curP();return P?capInside(P):null}};
+console.log('[capcrow] đã nạp OK (tủ dụng cụ phòng lái, thuyền trưởng cấm động vào)');
 })();
