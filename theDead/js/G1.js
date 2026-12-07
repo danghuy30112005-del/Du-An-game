@@ -1804,3 +1804,7 @@ const _gen=gen;gen=function(sd){_gen(sd);resetAll()};
 const _mk=mkPeople;mkPeople=function(){_mk();resetAll()};
 console.log('[ghost-mem] đã nạp OK (oan hồn kí ức: tuần tra, đuổi, kiểm tra phòng, giết 1-2 NPC mỗi đêm)');
 })();
+
+
+
+
