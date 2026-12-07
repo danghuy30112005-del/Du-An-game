@@ -618,8 +618,10 @@ function render(P){
       if(rx<0){stx=-1;sdx=(px-mx)*ddx}else{stx=1;sdx=(mx+1-px)*ddx}
       if(ry<0){sty=-1;sdy=(py-my)*ddy}else{sty=1;sdy=(my+1-py)*ddy}
       const hits=[];
+      let lastO=null,lastH=null; 
       const flushW=de=>{if(inW){hits.push({d:ws,de,t:'wa',jac:wk==='jac'});inW=false}};
       if(((kd[pty]||[])[ptx]|0)===7){inW=true;wk=OM.get(pty*IW+ptx)}
+      
       for(let n=0;n<70;n++){
         if(sdx<sdy){sdx+=ddx;mx+=stx;side=0}else{sdy+=ddy;my+=sty;side=1}
         const d=Math.max(.15,side===0?sdx-ddx:sdy-ddy);lastD=d;
@@ -627,20 +629,25 @@ function render(P){
         if(mx<0||my<0||mx>=IW||my>=IH){if(!endD)endD=d;break}
         const k=((kd[my]||[])[mx])|0,wx=side===0?py+d*ry:px+d*rx,fr=wx-Math.floor(wx),isW=k===7;
         if(isW&&!inW){inW=true;ws=d;wk=OM.get(my*IW+mx)}else if(!isW&&inW)flushW(d);
-        if(im[my][mx]===0){                                      /* ô đi được: cửa phòng, bậc thang, ghế / ghế bar */
+        if(im[my][mx]===0){ 
+          lastO=null;                                              /* ô đi được: cửa phòng, bậc thang, ghế / ghế bar */
           if(k===10){
             const dd=DMAP.get(my*IW+mx);
             hits.push({d,t:'d',fr,side,lf:((kd[my]||[])[mx-1]|0)!==10,op:dd?dd.o:1})}
-          else if(k===5||k===6){const ly=my-DY0,up=k===5,hh2=up?.09*(10-ly+1):.025;
-            hits.push({d,t:'o',fr,side,kind:'step',def:[hh2,'#a8743f'],o:{up,hh:hh2},a:fr})}
+          else if(k===5||k===6){
+              const ly=my-DY0,up=k===5,hh2=up?.09*(10-ly+1):.025;
+              hits.push({d,nd,t:'o',fr,side,kind:'step',def:[hh2,'#a8743f'],o:{up,hh:hh2},a:fr})}   // thêm nd
           else{const kind=OM.get(my*IW+mx);
-            if(kind==='chair'||kind==='stool'){const o=OR.get(my*IW+mx);hits.push({d,t:'o',fr,side,def:OBJS[kind],kind,o,a:o?clamp(side===1?(wx-o.x)/o.w:(wx-o.y)/o.h,0,1):fr})}}
-          continue}
+            if(kind==='chair'||kind==='stool'){const o=OR.get(my*IW+mx);
+                hits.push({d,nd,t:'o',fr,side,def:OBJS[kind],kind,o,a:o?clamp(side===1?(wx-o.x)/o.w:(wx-o.y)/o.h,0,1):fr})}}
+            continue}
         if(k===0){if(!endD)endD=d;break}
         if(k===9){if(!endD)endD=d;hits.push({d,t:'r',fr,side});continue}
         if(k===8||k===12){hits.push({d,t:'w',fr,side,win:i===0&&k===8&&WIN.has(my*IW+mx),mx,my});break}
         const kind=OM.get(my*IW+mx),o=OR.get(my*IW+mx),def=OBJS[kind]||[.6,'#8a6a4a'];
-        hits.push({d,t:'o',fr,side,def,kind,o,a:o?clamp(side===1?(wx-o.x)/o.w:(wx-o.y)/o.h,0,1):fr});
+        if(o&&o===lastO){lastH.nd=nd;continue}
+        const hh={d,nd,t:'o',fr,side,def,kind,o,a:o?clamp(side===1?(wx-o.x)/o.w:(wx-o.y)/o.h,0,1):fr}; 
+        hits.push(hh);lastO=o;lastH=hh;
         if(def[0]>=.95)break}
       flushW(lastD);
       cols[c]=hits;
