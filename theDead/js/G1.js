@@ -40,6 +40,15 @@ function sync(){
       f.O.forEach(o=>{const k=(o.room&&o.k==='tbl')?'desk':o.k;
         for(let yy=o.y;yy<o.y+o.h;yy++)for(let xx=o.x;xx<o.x+o.w;xx++){mp.set(yy*IW+xx,k);rf.set(yy*IW+xx,o)}});
       OMAP[i]=mp;OREF[i]=rf});
+    Y.forEach(f=>{
+      const tabs=f.O.filter(o=>o.k==='tbl'||o.k==='banq'||o.k==='desk'||o.k==='bar');
+      f.O.forEach(o=>{
+        if(o.k!=='chair'&&o.k!=='stool')return;
+        let bd=1e9,fx=0,fy=1;const ccx=o.x+.5,ccy=o.y+.5;
+        tabs.forEach(t=>{
+          const dx=clamp(ccx,t.x,t.x+t.w)-ccx,dy=clamp(ccy,t.y,t.y+t.h)-ccy,d=Math.hypot(dx,dy);
+          if(d<bd){bd=d;if(Math.abs(dx)>Math.abs(dy)){fx=Math.sign(dx);fy=0}else{fx=0;fy=Math.sign(dy)||1}}});
+        o.face=[fx,fy]})});
     YT.rooms().forEach(rm=>[3,7].forEach(k=>{for(let t=0;t<3;t++)WIN.add((DY0+rm.outY)*IW+DX0+rm.w+k+t)}));
     /* cửa phòng (2 ô kd=10 ở hàng wallY của mỗi phòng) */
     DRS=[];DMAP=new Map();
@@ -352,6 +361,7 @@ addEventListener('keydown',e=>{
   if(k==='e'&&!e.repeat&&!modal()){e.stopImmediatePropagation();mE(P)}},true);
 
 /* ================= RAYCASTING ================= */
+const PH={side:0,rx:1,ry:0};   /* mặt tia đang trúng + hướng tia, dùng cho ghế */
 /* [chiều cao, màu thường, màu phụ, tỉ lệ] — màu chỉ dùng cho đồ chưa có hàm vẽ riêng */
 const OBJS={bed:[.34,'#d9d3c6'],desk:[.34,'#a87a4c'],wardrobe:[1,'#7a5434'],tbl:[.5,'#f6f1e6'],chair:[.5,'#c8a878'],stand:[.42,'#6a4630'],banq:[.4,'#f6f1e6'],
   crate:[.5,'#a8743f'],barrel:[.55,'#6a4a2a'],shelf:[1,'#5a4a3a'],paper:[.45,'#e8e2d0'],fcab:[.8,'#7a8590'],fridge:[1,'#d6dde2'],tank:[1,'#6a7480'],
@@ -448,12 +458,57 @@ function paint(g,o,kind,x,fy,lh,a,s0,def){
     if(k%4===1&&fk>.3&&fk<.7)C('#e8f6ff',.44,.49,.6);
     break}
   case 'stool':if(c0<.4){C('#9a7040',.28,.3);C('#e0b878',.3,.36)}if(c0<.08)C('#555a66',0,.28);break;
-  case 'chair':if(a<.12||a>.88)C('#5a4a3a',0,.26);if(c0<.42){C('#c8a878',.26,.3);C('#f0e6d0',.3,.33)}if(a>.86)C('#c8a878',.33,.52);break;
-  case 'bed':{const P=BC[((o&&o.col)||0)%4];
-    C('#4a2e1e',0,.1);C('#f4efe6',.1,.2);
-    if(a>.4){C(P[0],.2,.27);if(((a*20)|0)%3===0)C(P[1],.2,.27);C(P[1],.26,.28)}
-    else{C('#ffffff',.2,.3);if(a>.2&&a<.22)C('#d8d4e0',.2,.3)}
-    if(a<.05)C('#3a2418',.1,.44);
+  case 'chair':{
+    const f=(o&&o.face)||[0,1],bx=-f[0],by=-f[1],
+      nx=PH.side===0?-Math.sign(PH.rx):0,ny=PH.side===1?-Math.sign(PH.ry):0,
+      dot=nx*bx+ny*by,                       /* 1: thấy mặt lưng · -1: thấy từ phía bàn · 0: nhìn nghiêng */
+      wood='#6e4c2e',wd2='#8a6440',cus=['#f0e6d0','#e8dcc0'][hh%2],cd='#c8b48a';
+    if(dot!==0){
+      if(a<.15||a>.85){C(wood,0,.27);C(wd2,0,.27,.5)}                 /* 4 chân (thấy 2 chân trước + 2 chân sau mờ) */
+      if(a>.15&&a<.85){C('#4e3620',.1,.12)}                           /* thanh ngang giữa chân */
+      C(wood,.25,.28);                                                 /* khung mặt ngồi */
+      if(a>.08&&a<.92){C(cd,.28,.3);C(cus,.3,.33);C('#fffaf0',.325,.33)}  /* đệm ngồi có viền */
+      if(a>.12&&a<.88){
+        if(dot>0){                                                     /* mặt lưng ghế: khung + nan dọc */
+          C(wood,.33,.58);
+          if(a>.2&&a<.8){C(wd2,.36,.55);if(((a*10)|0)%2===0)C('#4e3620',.36,.55)}
+          C(wd2,.56,.6)}
+        else{                                                          /* mặt trước của tựa lưng (phía có đệm) */
+          if(a<.2||a>.8)C(wood,.33,.57);
+          else{C(wood,.33,.57);C(cus,.35,.55);C(cd,.35,.36);C(cd,.54,.55)}
+          C(wd2,.56,.58)}}
+    }else{                                                             /* nhìn nghiêng */
+      const comp=PH.side===1?bx:by,hi=comp>0;                          /* lưng ghế ở đầu cao hay thấp của a */
+      if(a<.15||a>.85)C(wood,0,.27);
+      if(a>.1&&a<.9){C(wood,.25,.28);C(cd,.28,.3);C(cus,.3,.33)}
+      if(hi?a>.8:a<.2){C(wood,.28,.58);C(wd2,.28,.58,.4)}
+      if(hi?(a>.7&&a<.8):(a>.2&&a<.3))C('#4e3620',.1,.12)}
+    break}
+  case 'plant':{
+    const u=(a-.5)*2,au=Math.abs(u),sw=Math.sin(frame*.03+hh)*.02,L=u<0?1.12:.9;   /* L: sáng phía trái */
+    /* chậu gốm thon, viền dày, sọc trang trí */
+    if(au<.46){C('#5a2e18',0,.03);C('#a8683c',.03,.09)}  
+    if(au<.5){C('#a8683c',.03,.1);if(u<-.2)C('#c4885a',.03,.1,.6);if(u>.25)C('#7a4a28',.03,.1,.6)}
+    if(au<.56){C('#b8784a',.1,.17);if(u<-.25)C('#d49a68',.1,.17,.55);if(u>.3)C('#8a5230',.1,.17,.55)}
+    if(au<.56)C('#8a5030',.1,.115);                                    /* sọc gốm */
+    if(au<.62){C('#c8884c',.17,.2);C('#e0a870',.19,.2)}                /* viền miệng chậu */
+    if(au<.52)C('#34200f',.2,.225);                                    /* lớp đất */
+    if(au<.52&&hs(((a*30)|0),hh)%5===0)C('#6a4a2a',.215,.225);
+    if(au<.045)C('#3f6a2a',.225,.4);                                   /* thân chính */
+    /* các tầng lá, tầng trên hẹp dần, mép lá lượn sóng */
+    for(let k=0;k<5;k++){
+      const y0=.225+k*.07,w=(.64-k*.1)+Math.sin(a*22+k*2.1+hh)*.07+sw*(k+1);
+      if(au<w){
+        const col=(((a*14+k*3)|0)%2)?'#2f8f46':'#58c25e';
+        C(col,y0,y0+.085);
+        if(u<-w*.35)C('#8ee07a',y0+.045,y0+.085,.55);                    /* mép lá sáng */
+        if(au>w*.75)C('#1f6a34',y0,y0+.04,.6);                         /* mép lá tối */
+        if(Math.abs(u)<.03)C('#1f6a34',y0,y0+.085,.7)}}                /* gân lá giữa */
+    /* ngọn + hoa */
+    if(au<.14+sw){C('#58c25e',.58,.63);C('#8ee07a',.58,.6,.6)}
+    if(hh%3!==2){
+      [[-.28,.43],[.3,.35],[0,.6],[.12,.49]].forEach(([fx,fy],q)=>{
+        if(Math.abs(u-fx)<.08){C(['#ff6a9a','#ffd23f','#ffffff'][(hh+q)%3],fy,fy+.045);if(Math.abs(u-fx)<.025)C('#ffe9a0',fy+.012,fy+.03)}})}
     break}
   case 'wardrobe':
     C('#7a5434',0,1);C('#4a2e1e',.95,1);C('#4a2e1e',0,.04);
@@ -580,6 +635,56 @@ function drawFloor(g,i,Yf,px,py,dX,dY,plX,plY,hor,EYE){
       if(y+1<CH){const o2=o+NC*4;d[o2]=d[o];d[o2+1]=d[o+1];d[o2+2]=d[o+2];d[o2+3]=255}}}
   FBG.putImageData(FIMG,0,0);
   g.drawImage(FBUF,0,y0,NC,CH-y0,0,y0,CW,CH-y0)}
+  /* ---------- Mặt trên của đồ thấp (khớp độ cao đã vẽ, có hoa văn) ---------- */
+const NOTOP=new Set(['barrel','plant','palm','pole','egg','mast','tank','shower','stool','chair','bar','pool','jac','step']);
+const TOPH={tbl:.335,banq:.38,desk:.32,sofa:.45,lounger:.18,bed:.28,stand:.27,crate:.5,freezer:.5,foodbox:.42,newsbox:.45,paper:.45,toilet:.23,sink:.34,chair:.58,plant:.63};
+const WOODC={desk:['#c89a62','#b98b55'],stand:['#8a6040','#7d5638'],crate:['#c89a62','#b08048'],newsbox:['#d8c8a0','#c8b890']};
+function topCol(kind,o,wx,wy,base){
+  if(!o)return base;
+  const u=(wx-o.x)/o.w,v=(wy-o.y)/o.h,
+    et=Math.min(wx-o.x,o.x+o.w-wx,wy-o.y,o.y+o.h-wy);
+  switch(kind){
+    case 'chair':{
+    const f=o.face||[0,1],uu=wx-o.x,vv=wy-o.y;
+    if(Math.min(uu,1-uu,vv,1-vv)<.14)return '#6e4c2e';
+    const back=f[0]!==0?(f[0]>0?uu<.3:uu>.7):(f[1]>0?vv<.3:vv>.7);   /* phần lưng ghế */
+    return back?'#7a5634':((Math.floor((uu+vv)*6)&1)?'#f0e6d0':'#e8dcc0')}
+  case 'tbl':
+    if(Math.hypot((u-.5)*o.w,(v-.5)*o.h)<.2)return '#58c25e';
+    if(et<.07)return '#d8b04a';
+    return (Math.floor(wx*5+wy*5)&1)?'#f6f1e6':'#fbf7ec';
+  case 'banq':{
+    if(et<.07)return '#c9a04c';
+    if(Math.abs(v-.5)*o.h<.12)return '#8a2a3a';
+    const fx=(wx-o.x)%1,py=wy-o.y;
+    if((Math.abs(py-.3)<.2||Math.abs(py-1.7)<.2)&&fx>.2&&fx<.8)return Math.hypot(fx-.5,((py+.2)%.4)-.2)<.08?'#c0392b':'#ffffff';
+    return '#f8f4ea'}
+  case 'bed':{
+    const head=o.d==='n'?v<.35:v>.65;
+    if(head)return (u>.08&&u<.46)||(u>.54&&u<.92)?'#ffffff':'#f4efe6';
+    const P=BC[((o.col||0))%4];return (Math.floor(u*8)&1)?P[0]:P[1]}
+  case 'sofa':{
+    const back=o.d==='n'?v<.35:v>.65;
+    if(Math.abs(u*o.w/2-Math.round(u*o.w/2))<.04)return '#5a6490';
+    return back?'#7a86ac':'#98a2bc'}
+  case 'lounger':
+    if(u>.55&&u<.66)return '#3a8fb8';
+    return u<.28?'#ffffff':'#f6f2ea';
+  default:{
+    const w=WOODC[kind];
+    if(w)return (Math.floor((wx+wy)*8)&1)?w[0]:w[1];
+    return base}}}
+function drawTop(g,x,h,Ht,hor,EYE,px,py,rx,ry,s,top,base){
+  const lh2=CH*1.1/h.nd,yF=hor+lh2*(EYE-Ht);
+  if(yF>=top)return;
+  const y0=Math.max(0,Math.floor(yF)),y1=Math.min(CH,Math.ceil(top)),step=(y1-y0)>40?2:1,k=EYE-Ht;
+  for(let y=y0;y<y1;y+=step){
+    let t=CH*1.1*k/(y+.5-hor);
+    t=clamp(t,h.d,h.nd);
+    const c=topCol(h.kind,h.o,px+rx*t,py+ry*t,base);
+    g.fillStyle=shade(c,Math.min(1,s*1.1));
+    g.fillRect(x,y,CS,Math.min(step,y1-y))}
+  g.fillStyle='rgba(0,0,0,.16)';g.fillRect(x,y0,CS,1)}   /* mép xa */
 function render(P){
   const g=cx;g.save();
   try{
@@ -694,16 +799,16 @@ function render(P){
             g.fillStyle=shade('#4a2e1e',s);g.fillRect(x,top,CS,lh*.2);
             g.fillStyle=shade('#e8c86a',s);g.fillRect(x,top+lh*.2,CS,Math.max(1,lh*.02))}}
           else if(h.t==='o'){
-            const def=h.def,r=paint(g,h.o,h.kind,x,fy,lh,h.a,s,def),H=def[0],top=fy-lh*H;
-            h.occ=r===1;h.full=r===1&&H>=.95;h.top=top;
-            if(r===1){
-              /* mặt trên: nhìn từ trên xuống nên đồ thấp có mặt phẳng thật */
-              if(H<.95&&EYE>H&&h.nd>h.d){
-                const lh2=CH*1.1/h.nd,top2=hor+lh2*EYE-lh2*H;
-                if(top2<top){
-                  g.fillStyle=shade(TOPC[h.kind]||def[1],Math.min(1,s*1.12));
-                  g.fillRect(x,top2,CS,top-top2);
-                  g.fillStyle='rgba(255,255,255,.14)';g.fillRect(x,top2,CS,Math.max(1,(top-top2)*.35))}}
+          const def=h.def;
+          PH.side=h.side;PH.rx=rx;PH.ry=ry;
+          if(h.kind==='chair'&&h.o&&EYE>.31&&h.nd>h.d)
+            drawTop(g,x,h,.31,hor,EYE,px,py,rx,ry,s,fy-lh*.31,'#f0e6d0');   /* vẽ mặt ngồi trước, lưng ghế vẽ đè lên */
+          const r=paint(g,h.o,h.kind,x,fy,lh,h.a,s,def),H=def[0],
+            Ht=H>=.95?H:(TOPH[h.kind]!==undefined?TOPH[h.kind]:H),top=fy-lh*Ht;
+          h.occ=r===1;h.full=r===1&&H>=.95;h.top=top;
+          if(r===1){
+            if(Ht<.95&&EYE>Ht&&h.nd>h.d&&!NOTOP.has(h.kind))
+              drawTop(g,x,h,Ht,hor,EYE,px,py,rx,ry,s,top,TOPC[h.kind]||def[1]);
               g.fillStyle='rgba(255,255,255,.2)';g.fillRect(x,top,CS,Math.max(1,lh*.015));      /* gờ sáng mép trên */
               g.fillStyle='rgba(0,0,0,.32)';g.fillRect(x,fy-Math.max(1,lh*.03),CS,Math.max(1,lh*.03)); /* chân tối */
               if(H<.95){g.fillStyle='rgba(0,0,0,.18)';g.fillRect(x,fy,CS,Math.max(1,lh*.05))}    /* bóng đổ xuống sàn */
