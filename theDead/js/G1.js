@@ -359,7 +359,11 @@ const OBJS={bed:[.34,'#d9d3c6'],desk:[.34,'#a87a4c'],wardrobe:[1,'#7a5434'],tbl:
   lounger:[.3,'#f6f2ea'],pole:[.88,'#9aa0aa'],palm:[.78,'#6a4a2a'],egg:[.72,'#8a7a62'],mast:[.94,'#e8eaf2'],
   bar:[.62,'#2aa89a'],stool:[.36,'#9a7040'],step:[.3,'#a8743f'],
   freezer:[.5,'#e8f1f6'],foodbox:[.42,'#9ac4e0'],newsbox:[.45,'#b8864f'],bookcase:[1,'#5a3a1e'],};
-  
+const TOPC={bed:'#f4efe6',desk:'#c89a62',tbl:'#fbf7ec',chair:'#e8d9b8',stand:'#8a6040',banq:'#fffaf0',
+  sofa:'#b8c0d8',lounger:'#ffffff',stool:'#e0b878',crate:'#c89a62',barrel:'#8a6a4a',tbl2:'#f6f1e6',
+  freezer:'#eef6fa',foodbox:'#e8f6ff',newsbox:'#d8c8a0',toilet:'#ffffff',sink:'#e6ecf4',
+  bar:'#f6f6fa',plant:'#58c25e',step:'#d8b878',fridge:'#eef3f6',fcab:'#98a2ac'};
+
 const HC=new Map();
 function rgb(h){let v=HC.get(h);if(!v){v=[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];HC.set(h,v)}return v}
 function shade(h,s){const v=rgb(h);return 'rgb('+(v[0]*s|0)+','+(v[1]*s|0)+','+(v[2]*s|0)+')'}
@@ -619,6 +623,7 @@ function render(P){
       for(let n=0;n<70;n++){
         if(sdx<sdy){sdx+=ddx;mx+=stx;side=0}else{sdy+=ddy;my+=sty;side=1}
         const d=Math.max(.15,side===0?sdx-ddx:sdy-ddy);lastD=d;
+        const nd=Math.min(sdx,sdy);   /* khoảng cách tới mép sau của ô này */
         if(mx<0||my<0||mx>=IW||my>=IH){if(!endD)endD=d;break}
         const k=((kd[my]||[])[mx])|0,wx=side===0?py+d*ry:px+d*rx,fr=wx-Math.floor(wx),isW=k===7;
         if(isW&&!inW){inW=true;ws=d;wk=OM.get(my*IW+mx)}else if(!isW&&inW)flushW(d);
@@ -681,10 +686,22 @@ function render(P){
           else{
             g.fillStyle=shade('#4a2e1e',s);g.fillRect(x,top,CS,lh*.2);
             g.fillStyle=shade('#e8c86a',s);g.fillRect(x,top+lh*.2,CS,Math.max(1,lh*.02))}}
-        else if(h.t==='o'){
-          const def=h.def,r=paint(g,h.o,h.kind,x,fy,lh,h.a,s,def),top=fy-lh*def[0];
-          h.occ=r===1;h.full=r===1&&def[0]>=.95;h.top=top;
-          if(r===1){g.fillStyle='rgba(255,255,255,.12)';g.fillRect(x,top,CS,Math.max(1,lh*.015))}}
+          else if(h.t==='o'){
+            const def=h.def,r=paint(g,h.o,h.kind,x,fy,lh,h.a,s,def),H=def[0],top=fy-lh*H;
+            h.occ=r===1;h.full=r===1&&H>=.95;h.top=top;
+            if(r===1){
+              /* mặt trên: nhìn từ trên xuống nên đồ thấp có mặt phẳng thật */
+              if(H<.95&&EYE>H&&h.nd>h.d){
+                const lh2=CH*1.1/h.nd,top2=hor+lh2*EYE-lh2*H;
+                if(top2<top){
+                  g.fillStyle=shade(TOPC[h.kind]||def[1],Math.min(1,s*1.12));
+                  g.fillRect(x,top2,CS,top-top2);
+                  g.fillStyle='rgba(255,255,255,.14)';g.fillRect(x,top2,CS,Math.max(1,(top-top2)*.35))}}
+              g.fillStyle='rgba(255,255,255,.2)';g.fillRect(x,top,CS,Math.max(1,lh*.015));      /* gờ sáng mép trên */
+              g.fillStyle='rgba(0,0,0,.32)';g.fillRect(x,fy-Math.max(1,lh*.03),CS,Math.max(1,lh*.03)); /* chân tối */
+              if(H<.95){g.fillStyle='rgba(0,0,0,.18)';g.fillRect(x,fy,CS,Math.max(1,lh*.05))}    /* bóng đổ xuống sàn */
+              if(h.side===0){g.fillStyle='rgba(0,0,0,.12)';g.fillRect(x,top,CS,fy-top)}}        /* mặt hông tối hơn mặt chính */
+          }
         else{
           if(i===4&&window.BSM){BSM.wall(g,h,x,fy,lh,s,Yf,CS);continue}
           const top=fy-lh;h.occ=true;h.full=true;h.top=top;
@@ -720,9 +737,9 @@ function render(P){
       if(o.k==='pole')B.push({x:o.px+4,y:o.py+4,img:BB.par,wT:6,hT:1.5,pad:-1.7,a:1});
       else if(o.k==='palm')B.push({x:cxp,y:cyp,img:BB.palm,wT:6.8,hT:3.4,pad:-.66,a:1});
       else if(o.k==='pool')[46,58].forEach(a=>B.push({x:o.px+a,y:o.py+2,img:BB.lad,wT:1.6,hT:2.4,pad:0,a:1}))});
-    if(i>=1&&i<4&&YT.karst)YT.kp().forEach(([kx,by,v,s2])=>{
-      const c=YT.karst(v),w=c.width*s2,hh=c.height*s2;
-      B.push({x:kx+w/2,y:by,img:c,wT:w*3/8,hT:hh*3/8,pad:0,a:2.2})});
+    if(i>=1&&i<4&&YT.karst)YT.kp().forEach(([kx,by,v,s2,hz])=>{
+  const c=YT.karst(v,hz),w=c.width*s2,hh=c.height*s2,far=by<DY0*T+16*T?-70:70;   /* đẩy ra xa ~9 ô */
+  B.push({x:kx+w/2,y:by+far,img:c,wT:w*3/8*1.5,hT:hh*3/8*1.5,pad:0,a:2.2})});
     if(i===1)for(let lx=14;lx<=84;lx+=2)[2,29].forEach(ly=>{
       const bx=(DX0+lx)*T+4,by=(DY0+ly)*T+4;
       if(Math.abs(bx/T-px)>26||Math.abs(by/T-py)>26)return;

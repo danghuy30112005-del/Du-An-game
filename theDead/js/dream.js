@@ -635,19 +635,44 @@ mast(o){const x=o.px+12,y=o.py+14;R('rgba(0,0,0,.25)',x-12,y+8,24,3);disc('#c8cc
 Object.assign(DRAW,window.BSM?window.BSM.draw:{});
 
 /* ================= VẼ NỀN ================= */
-const KS=[];
-function karst(v){
-  if(KS[v])return KS[v];
-  const w=[56,64,48][v],h=[56,70,48][v],c=mkc(w,h),g=c.getContext('2d');
+const KS={};
+const mixH=(a,b,t)=>{const A=[parseInt(a.slice(1,3),16),parseInt(a.slice(3,5),16),parseInt(a.slice(5,7),16)],
+  B=[parseInt(b.slice(1,3),16),parseInt(b.slice(3,5),16),parseInt(b.slice(5,7),16)];
+  return'#'+[0,1,2].map(i=>Math.round(A[i]+(B[i]-A[i])*t).toString(16).padStart(2,'0')).join('')};
+/* núi đá vôi dạng khối 3D: nhiều đỉnh, sườn dốc, sáng phía đông (hoàng hôn), tối phía tây, sương mù xa */
+function karst(v,hz){
+  hz=Math.round((hz||0)*4)/4;
+  const key=v*10+hz*4;if(KS[key])return KS[key];
+  const w=[84,100,72][v],h=[78,98,64][v],c=mkc(w,h),g=c.getContext('2d');
+  const PK=[[[.3,.78,.2],[.62,1,.22],[.86,.55,.14]],[[.22,.6,.16],[.5,1,.2],[.74,.8,.17],[.92,.4,.1]],[[.4,1,.28],[.78,.62,.16]]][v];
+  const top=new Array(w).fill(0),own=new Array(w).fill(0);
   for(let x=0;x<w;x++){
-    const u=(x+.5)/w*2-1,top=h*(1-Math.pow(Math.abs(u),.65+v*.1))*(.82+((hs(x,v*7+3)%100)/100)*.18)+(hs(x>>2,v)%5),t0=Math.max(0,Math.round(h-top));
-    for(let y=t0;y<h;y++){const d=y-t0;let col=d<1?(u>0?'#d8805a':'#7a5a8a'):d<3?(u>0?'#8a4a5a':'#3f2f5e'):y<h*.7?'#2a2046':'#1c1632';
-      if(hs(x,y+v*13)%23===0&&d>3)col='#3a2c5a';g.fillStyle=col;g.fillRect(x,y,1,1)}}
-  g.fillStyle='rgba(120,80,130,.35)';g.fillRect(0,h-6,w,6);return KS[v]=c}
+    const u=x/(w-1);let best=0,bi=0;
+    PK.forEach(([cu,ch,r],i)=>{const d=Math.abs(u-cu)/r,hh=d<1?ch*(1-Math.pow(d,1.6)):0;if(hh>best){best=hh;bi=i}});
+    top[x]=Math.round(h-best*(h-6)+(hs(x>>1,v*7+3)%3));own[x]=bi}
+  const LI=['#f0a074','#d8785e','#a8587a'],MI=['#8a4a78','#6a3c6e'],DK=['#46305f','#2c2248','#1c1634'],GR=['#3f7a4a','#2c5a3a'];
+  for(let x=0;x<w;x++){
+    const u=x/(w-1),pk=PK[own[x]],side=(u-pk[0])/pk[2];                 /* -1..1: trái (tối) -> phải (sáng) */
+    for(let y=Math.max(0,top[x]);y<h;y++){
+      const d=y-top[x],yy=y/h,band=hs((x>>1)+own[x]*9,(y>>3)+v)%7;
+      let t=.5+side*.55-(band===0?.18:0)+(((x+y)>>2)&1?.04:0)-(d<2?-.15:0);   /* độ sáng */
+      let col=t>.72?LI[0]:t>.55?LI[1]:t>.4?LI[2]:t>.28?MI[0]:t>.16?MI[1]:DK[0];
+      if(yy>.62)col=t>.5?MI[0]:DK[0];
+      if(yy>.82)col=DK[1];
+      if(hs(x,y+v*13)%31===0&&d>3)col=DK[2];                                 /* vết nứt */
+      if(d<2&&side>-.8)col=LI[0];                                            /* gờ sáng đỉnh */
+      if(d<5&&hs(x*3,y)%4===0&&yy<.9)col=GR[hs(x,y)%2];                      /* cây trên đỉnh */
+      if(band===3&&d>6&&yy<.75&&hs(x,y>>2)%9===0)col=GR[1];                  /* cây bám sườn */
+      g.fillStyle=hz?mixH(col,'#c496ae',hz*.75):col;g.fillRect(x,y,1,1)}}
+  /* sương chân núi + vệt phản chiếu dưới nước */
+  for(let y=h-12;y<h;y++){g.globalAlpha=(y-(h-12))/12*.55;g.fillStyle='#d8a6c0';g.fillRect(0,y,w,1)}
+  g.globalAlpha=1;
+  return KS[key]=c}
 const KP=[];
-(()=>{
-  for(let i=0;i<20;i++){KP.push([i*66+(hs(i,3)%24)-20,DY0*T-12,hs(i,5)%3,.8+(hs(i,7)%50)/100]);KP.push([i*66+(hs(i,13)%24)+10,GHH*T-4,hs(i,15)%3,.7+(hs(i,17)%40)/100])}
-  for(let k=0;k<6;k++){KP.push([4+hs(k,21)%24,70+k*72,hs(k,23)%3,.75+(hs(k,25)%40)/100]);KP.push([GW*T-24+hs(k,27)%16,70+k*72,hs(k,29)%3,.75+(hs(k,31)%40)/100])}
+(()=>{                                   /* ít dãy núi hơn (12 thay vì 52), nằm xa: nhỏ, nhạt, nhiều sương */
+  for(let i=0;i<6;i++){
+    KP.push([i*170+(hs(i,3)%60),76+hs(i,5)%16,hs(i,7)%3,.55+(hs(i,9)%25)/100,.5+(hs(i,11)%3)*.1]);   /* phía bắc */
+    KP.push([i*170+85+(hs(i,13)%60),420+hs(i,15)%22,hs(i,17)%3,.55+(hs(i,19)%25)/100,.5+(hs(i,21)%3)*.1])} /* phía nam */
 })();
 
 function tileY(f,x,y){
@@ -679,7 +704,9 @@ function drawBack(i){
   cx.fillStyle=g;cx.fillRect(camX-2,camY-2,vw+4,vh+4);
   if(i===4){cx.fillStyle='#04060b';cx.fillRect(camX-2,camY-2,vw+4,vh+4)}
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(i!==4&&!f.kd[y][x])tileY(f,x,y);
-  if(i!==4)KP.forEach(([x,by,v,s])=>{const c=karst(v),w=c.width*s,h=c.height*s;if(x+w<camX||x>camX+vw||by<camY||by-h>camY+vh)return;cx.drawImage(c,Math.round(x),Math.round(by-h),Math.round(w),Math.round(h))});
+  if(i!==4)KP.forEach(([x,by,v,s,hz])=>{const c=karst(v,hz),w=c.width*s,h=c.height*s,px=x+camX*.4;   /* thị sai 0.4 */
+  if(px+w<camX||px>camX+vw||by<camY||by-h>camY+vh)return;
+  cx.drawImage(c,Math.round(px),Math.round(by-h),Math.round(w),Math.round(h))});
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(f.kd[y][x]){
     const rr=i===0?f.RID[y][x]:0;
     if(rr&&rr!==VR)roofT(x,y);else tileY(f,x,y)}
@@ -992,7 +1019,7 @@ const resetY=()=>{YG.on=0;YG.g=0;YG.pend=0;YG.pt=0;YG.ending=0;DT=0;ins.forEach(
 const _gen=gen;gen=function(sd){_gen(sd);loadD();resetY();buildAll()};
 const _mk=mkPeople;mkPeople=function(){_mk();DONE={};resetY();saveD()};
 
-window.yachtDream={go:n=>window.worldTransfer?window.worldTransfer(n||sel,'yacht'):false,wake:endDream,clock:()=>YG,done:()=>DONE,floors:()=>Y,rooms:()=>ROOMS,spots:()=>SPOTS,karst:v=>karst(v),kp:()=>KP,rebuild:()=>buildAll()};loadD();buildAll();
+window.yachtDream={go:n=>window.worldTransfer?window.worldTransfer(n||sel,'yacht'):false,wake:endDream,clock:()=>YG,done:()=>DONE,floors:()=>Y,rooms:()=>ROOMS,spots:()=>SPOTS,karst:(v,h)=>karst(v,h),kp:()=>KP,rebuild:()=>buildAll()};loadD();buildAll();
 console.log('[yacht] đã nạp OK (bản 3: 14 phòng, 14 NPC, trốn tủ, đồng hồ riêng)');
 })();
 
