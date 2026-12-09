@@ -621,4 +621,111 @@ function talk(P,c){
   cap(c.role+': "'+ln.join(' ')+'"')}
 function engInfo(e){
   const es=e.o.es;
-  if(es.broken)cap('Động cơ số '+es.n+' đang
+  if(es.broken){
+    const j=JOBS.find(q=>q.e===e);
+    cap('Động cơ số '+es.n+' đang bốc khói đen, đèn đỏ nhấp nháy dữ dội! '+
+      (j?(j.start?'Các thủy thủ đang cắm cúi sửa chữa.':'Thủy thủ đang chạy tới.'):'Chưa có ai tới kịp...'))}
+  else if(es.fix)cap('Động cơ số '+es.n+' vừa được sửa xong, các thủy thủ đang kiểm tra lại.');
+  else cap('Động cơ số '+es.n+' chạy ổn định, tiếng piston đều đặn. Đèn báo xanh.')}
+
+/* ---------- bắt E: nói chuyện với thủy thủ / đầu bếp, xem động cơ ---------- */
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.repeat||e.key.toLowerCase()!=='e'||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(state!=='island'||TK||trans)return;
+  const iv=$('inv');if(iv&&!iv.hidden)return;
+  const ab=$('abAsk');if(ab&&!ab.hidden)return;
+  const P=ins.find(p=>p.pl===sel&&isY(p.fl));if(!P||P.cl)return;
+  const c=nearCrew(P);
+  if(c){e.stopImmediatePropagation();talk(P,c);return}
+  const g=nearEng(P);
+  if(g){e.stopImmediatePropagation();engInfo(g)}},true);
+
+/* ---------- gợi ý trên màn hình ---------- */
+function lab(x,y,t,col){
+  cx.save();cx.textAlign='center';cx.font='bold 6px monospace';
+  const w=Math.ceil(cx.measureText(t).width)+6,bx=Math.round(x-w/2),by=Math.round(y);
+  cx.fillStyle='rgba(0,0,0,.8)';cx.fillRect(bx,by,w,9);cx.fillStyle=col||'#ffd23f';cx.fillRect(bx,by+9,w,1);
+  cx.fillStyle='#fff';cx.fillText(t,Math.round(x),by+7);cx.restore()}
+const _di=drawIn;
+drawIn=function(){
+  _di();
+  if(state!=='island'||!inside||!isY(curF))return;
+  try{
+    const P=ins.find(p=>p.pl===sel&&isY(p.fl));if(!P||P.cl||TK||trans)return;
+    const c=nearCrew(P);
+    if(c){lab(c.x,c.y-hOf(c)-18,'E: Nói chuyện','#ffd23f');return}
+    const g=nearEng(P);
+    if(g){const es=g.o.es;lab(g.o.px+24,g.o.py-12,es.broken?'E: Xem động cơ (HỎNG!)':'E: Xem động cơ',es.broken?'#ff6a5a':'#7cfff0')}
+  }catch(er){oops('hint',er)}};
+
+/* ---------- icon việc đang làm, khay đồ ăn, tia lửa hàn ---------- */
+const _pp=person;
+person=function(p){
+  _pp(p);
+  if(!(p.sail||p.chef)||!isY(p.fl)||p.act==='sleep')return;
+  const x=Math.round(p.x),y=Math.round(p.y),ic=ICON[p.act];
+  if(ic){cx.font='7px sans-serif';cx.textAlign='center';cx.fillStyle='#fff';cx.fillText(ic,x,y-hOf(p)-(p.role?12:4))}
+  if(p.chef&&p.carry){
+    R('#c9ced6',x+3,y-9,8,1);R('#8a8f98',x+3,y-8,8,1);
+    R('#ffffff',x+4,y-11,6,2);R('#e8a030',x+5,y-12,4,1);R('#fff3a0',x+6,y-13,1,1)}
+  if(p.act==='repair'){
+    for(let i=0;i<3;i++){const k=hs(i+(frame>>1),p.sid|0);
+      R(k%2?'#ffd23f':'#ffffff',x+4+(k%6),y-8-((k>>3)%6),1,1)}}};
+
+/* ---------- đánh thức thủy thủ đang ngủ: đứng dậy cạnh giường ---------- */
+const _endAct=endAct;
+endAct=function(p){
+  if((p.sail||p.chef)&&p.act==='sleep'&&p.sn){
+    const s=p.sn;p.x=p.tx=s.wx*T+4;p.y=p.ty=s.wy*T+4;p.sn=null;p.path=[]}
+  _endAct(p)};
+
+/* ---------- dọn điểm đi dạo của khách trong phòng máy ---------- */
+function purge(f,idx,x0,y0,x1,y1){
+  const SP=YT.spots(),bad=s=>{
+    if(s.crew||s.fl!==F0+idx)return false;
+    const lx=s.wx-DX0,ly=s.wy-DY0;return lx>=x0&&lx<=x1&&ly>=y0&&ly<=y1};
+  for(let q=SP.length-1;q>=0;q--)if(bad(SP[q]))SP.splice(q,1);
+  f.S=f.S.filter(s=>!bad(s));
+  f.O.sort((a,b)=>a.ay-b.ay)}
+
+/* ---------- vòng lặp ---------- */
+function tick(dt){
+  if(!apply())return;
+  const Y=YT.floors();
+  if(Y[BI].eng&&!Y[BI].purged){Y[BI].purged=1;purge(Y[BI],BI,62,0,86,12)}
+  if(Y[KI].kit&&!Y[KI].purged){Y[KI].purged=1;Y[KI].O.sort((a,b)=>a.ay-b.ay)}
+  const on=!!YT.clock().on,has=ins.some(p=>p.sail||p.chef);
+  if(on&&!has)spawnCrew();
+  else if(!on&&has)clearCrew();
+  const inMem=allPl().some(p=>isM(p.fl)),hasM=ins.some(p=>p.mcrew2);
+  if(inMem&&!hasM&&ins.some(p=>p.mem&&!p.mcrew2))spawnMemCrew();
+  else if(!inMem&&hasM)ins=ins.filter(p=>!p.mcrew2);
+  if(!on)return;
+  ins.forEach(p=>{
+    if(!(p.sail||p.chef))return;
+    if(p.sT>0){p.sT-=dt;if(p.sT<=0)p.shout=null}
+    if(p.sn&&p.act==='idle'){const s=p.sn;p.x=p.tx=s.wx*T+4;p.y=p.ty=s.wy*T+4;p.sn=null;p.path=[]}
+    if(p.seat&&p.act==='idle')p.seat=0;
+    if(p.job&&p.act==='chat'){p.act='idle';p.say=''}
+    if(p.chef&&p.ordRun&&p.act==='idle'&&!p.goal)advance(p)});
+  engTick(dt);jobTick(dt);ordTick(dt)}
+
+/* ---------- móc vào vòng đời game ---------- */
+const _step=step;
+step=function(){_step();if(state!=='island')return;try{tick(Math.min(.25,DM||.016))}catch(e){oops('tick',e)}};
+const _gen=gen;
+gen=function(sd){_gen(sd);try{LY=null;JOBS=[];ORD=[];DISH=[];apply()}catch(e){oops('gen',e)}};
+const _mk=mkPeople;
+mkPeople=function(){
+  _mk();
+  try{
+    clearCrew();ORD=[];DISH=[];JOBS=[];ORDT=15;JT=0;
+    const f=YT.floors()[BI];
+    if(f&&f.engs)f.engs.forEach(e=>{const es=e.o.es;es.broken=false;es.fix=0;es.next=rf(40,70)})
+  }catch(e){oops('mkPeople',e)}};
+
+try{apply()}catch(e){oops('init',e)}
+window.crewSys={jobs:()=>JOBS,orders:()=>ORD,
+  breakEngine:n=>{const f=YT.floors()[BI];if(f&&f.engs&&f.engs[(n||1)-1])breakEngine(f.engs[(n||1)-1])}};
+console.log('[crew] đã nạp OK (phòng máy, khu thủy thủ, bếp lớn, 6 thủy thủ, 3 đầu bếp)');
+})();
