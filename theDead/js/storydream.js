@@ -729,3 +729,345 @@ window.crewSys={jobs:()=>JOBS,orders:()=>ORD,
   breakEngine:n=>{const f=YT.floors()[BI];if(f&&f.engs&&f.engs[(n||1)-1])breakEngine(f.engs[(n||1)-1])}};
 console.log('[crew] đã nạp OK (phòng máy, khu thủy thủ, bếp lớn, 6 thủy thủ, 3 đầu bếp)');
 })();
+
+
+
+
+
+
+/* ===== nurse.js: Y TÁ LIM + ĐƠN THUỐC + KÉT SẮT (TỦ ĐÔNG KHO LẠNH) + CHÌA KHÓA Ở GIƯỜNG THỦY THỦ =====
+   Nạp SAU story.js và TRƯỚC G1.js (để phím E của file này được xử lý trước phím E của G1):
+     <script src="../js/story.js"></script>
+     <script src="../js/nurse.js"></script>
+     <script src="../js/G1.js"></script>
+   Không cần sửa file cũ.
+   - Y tá Lim CHỈ xuất hiện trong thế giới kí ức: lúc bạn mở mắt ra (lần đầu vào kí ức) cô đứng ngay trước giường.
+     Cô nói đã thấy bạn gục dưới tầng hầm, bảo bạn đi tìm và uống thuốc đau đầu, đưa một ĐƠN THUỐC.
+     Mở đơn thuốc (túi đồ -> chọn đơn -> "Đọc đơn") chỉ có đúng 1 dòng: thuốc tên "P".
+   - Thuốc P là một lọ nằm trong KÉT SẮT đặt bên trong tủ đông lớn ở kho lạnh (tầng hầm). Phải cạy cửa tủ đông trước.
+   - Chìa khóa két sắt nằm ngẫu nhiên ở 1 trong 6 giường của thủy thủ (khu ngủ thủy thủ, tầng hầm), có ánh sáng trắng vàng.
+   - Công dụng của thuốc P: chưa có (xem chỗ "TODO" ở cuối file). */
+(()=>{
+const need=['allPl','step','gen','mkPeople','cap','hs','ins','frame','closeTalk','LOOKS','LOOKHT','LG','bfs','sprite','rnd'];
+const miss=need.filter(n=>{try{return new Function('return typeof '+n)()==='undefined'}catch(_){return true}});
+if(miss.length||!window.yachtDream||!window.ITEMS||typeof window.giveItem!=='function'||typeof window.takeItem!=='function'){
+  console.warn('nurse.js: hãy nạp SAU story.js, TRƯỚC G1.js'+(miss.length?' (thiếu '+miss.join(', ')+')':''));return}
+
+const YT=window.yachtDream,ITEMS=window.ITEMS;
+const F0=27,FM=32,BI=4,DX0=14,DY0=12,WALL=62,EMPTY=[10];
+const AX=l=>DX0+l,AY=l=>DY0+l;
+const SAFE=[41,23];                                   /* ô đặt két sắt (tọa độ cục bộ, bên trong tủ đông lớn) */
+const BEDS6=[[76,1],[76,5],[76,9],[82,1],[82,5],[82,9]]; /* 6 giường thủy thủ (khớp crew.js) */
+const KEY='deadisland:nurse';
+const R=(c,a,b,w,h)=>{cx.fillStyle=c;cx.fillRect(Math.round(a),Math.round(b),w,h)};
+const mkc=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const now=()=>performance.now()/1000;
+const warned={};const oops=(n,e)=>{if(!warned[n]){warned[n]=1;console.error('[nurse] lỗi trong '+n+':',e)}};
+const flo=()=>{const Y=YT.floors();return Y&&Y[BI]};
+const bagOf=n=>{try{const I=JSON.parse(localStorage.getItem('deadisland:inv1'))||{};return Array.isArray(I[n])?I[n]:[]}catch(_){return[]}};
+const inMem=f=>f>=FM&&f<FM+5;
+
+/* ---------- Vật phẩm ---------- */
+ITEMS.donthuoc={icon:'📋',name:'Đơn thuốc của y tá Lim',d:'Đơn thuốc đau đầu do y tá Lim kê. Chọn ô này rồi bấm "Đọc đơn".'};
+ITEMS.safekey={icon:'🗝️',name:'Chìa khóa két sắt',d:'Chìa khóa nhỏ bằng thép, khắc chữ "KÉT". Hình như dùng cho két sắt ở kho lạnh.'};
+ITEMS.thuocP={icon:'💊',name:'Thuốc P',d:'Lọ thuốc nhỏ dán nhãn chữ P. Chưa rõ công dụng.'};
+
+/* ---------- Trạng thái ---------- */
+const defS=()=>({seed,met:{},rx:{},keyBed:rnd(6),keyTaken:0,open:0,potion:0});
+let S=defS(),NSP=null,RD=null;
+function load(){try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.seed===seed){S=Object.assign(defS(),o);if(!S.met)S.met={};if(!S.rx)S.rx={};return}}catch(_){}S=defS()}
+function save(){S.seed=seed;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}}
+load();save();
+
+/* ================= HÌNH DÁNG Y TÁ LIM ================= */
+LOOKS.nurseLim=(R,s)=>{
+  const sk='#f7d9c0',wh='#f6f8fc',sd='#cfd8e6',bl='#6fb0e2',hr='#3a2a24',rd='#d8392b';
+  LG(R,'#f2f4f8','#c9ced8',s);
+  R(wh,-4,-10,8,6);R(sd,2,-10,2,6);R(wh,-5,-4,10,2);R(sd,3,-4,2,2);
+  R(wh,-5,-10,1,4);R(wh,4,-10,1,4);R(sk,-5,-6,1,2);R(sk,4,-6,1,2);
+  R(bl,-4,-6,8,1);
+  R(rd,0,-9,1,3);R(rd,-1,-8,3,1);
+  R('#8a5a2e',3,-5,3,3);R(wh,4,-4,1,1);R('#8a5a2e',-3,-10,1,1);R('#8a5a2e',-2,-9,1,1);
+  R(sk,-3,-15,6,5);R(hr,-3,-16,6,1);R(hr,-4,-16,1,6);R(hr,3,-16,1,6);
+  R('#222',-2,-13,1,1);R('#222',1,-13,1,1);R('#c25a4a',-1,-11,2,1);R('rgba(255,120,150,.45)',-3,-12,1,1);R('rgba(255,120,150,.45)',2,-12,1,1);
+  R(wh,-4,-19,8,3);R(wh,-3,-20,6,1);R(sd,2,-19,2,3);R(rd,0,-19,1,2);R(rd,-1,-18,3,1)};
+LOOKHT.nurseLim=21;
+
+/* ================= KÉT SẮT + CHÌA KHÓA ================= */
+function keyBed(f){
+  if(f._kb&&f._kbI===S.keyBed)return f._kb;
+  const b=BEDS6[S.keyBed%6],o=f.O.find(q=>q.k==='bed'&&q.x===AX(b[0])&&q.y===AY(b[1]));
+  if(o){f._kb=o;f._kbI=S.keyBed}return o||null}
+function ensure(){
+  const f=flo();
+  if(!f||!f.cold||!f.zone)return false;            /* cần tủ đông lớn của coldroom.js */
+  if(f.nsafe)return true;
+  const x=AX(SAFE[0]),y=AY(SAFE[1]);
+  if(f.im[y][x]!==0){console.warn('nurse.js: ô đặt két sắt không trống, bỏ qua.');f.nsafe={off:1};return false}
+  const o={k:'safe',x,y,w:1,h:1,px:x*T,py:y*T,ay:(y+1)*T,ax:x*T+4,nsafe:1};
+  f.O.push(o);f.im[y][x]=WALL;f.rid[y][x]=0;
+  f.O.sort((a,b)=>a.ay-b.ay);
+  f.nsafe=o;
+  f.FR.push(()=>{try{keyFR(f)}catch(e){oops('keyFR',e)}});
+  return true}
+function safe2D(o){
+  const x=o.px,y=o.py;
+  R('rgba(0,0,0,.3)',x+1,y+7,7,1);
+  R('#1c2127',x,y,8,8);R('#6b7a88',x+1,y+1,6,6);R('#9fb0be',x+1,y+1,6,1);
+  if(S.open){
+    R('#0b0e11',x+2,y+2,4,4);
+    if(!S.potion){R('#b070e0',x+3,y+3,2,3);R('#ffffff',x+3,y+4,2,1)}
+    R('#7d8d9b',x+6,y+1,2,6)}
+  else{R('#d8dee4',x+3,y+3,2,2);R('#d02a2a',x+4,y+3,1,1);R('#c9a04c',x+5,y+5,2,1)}}
+function safePaint(C,a){
+  const c0=Math.abs(a-.5);
+  C('#1c2127',0,.6);
+  if(a<.05||a>.95)return;
+  C('#6b7a88',.02,.58);C('#9fb0be',.54,.58);
+  if(a>.1&&a<.9){
+    if(S.open){
+      C('#0b0e11',.07,.52);C('#1c2127',.3,.32);
+      if(!S.potion&&a>.42&&a<.58){C('#b070e0',.07,.24);C('#ffffff',.12,.18);C('#e8f6ff',.22,.26)}
+      if(a>.82)C('#7d8d9b',.07,.52)}
+    else{
+      C('#7d8d9b',.07,.52);
+      if(c0<.1)C('#d8dee4',.26,.4);
+      if(c0<.06)C('#2a3038',.29,.37);
+      if(c0<.014)C('#d02a2a',.37,.4);
+      if(a>.66&&a<.74)C('#c9a04c',.14,.24);
+      if(a<.16)C('#2a3038',.12,.48)}}
+  if(hs(Math.floor(a*30),5)%5===0)C('#ffffff',.5,.58,.55)}
+let _hb=false;
+function hookBSM(){
+  if(!window.BSM||BSM.__ns)return;BSM.__ns=1;
+  BSM.draw.safe=safe2D;
+  const p0=BSM.paint;
+  BSM.paint=function(kind,C,o,a){if(kind==='safe'){safePaint(C,a);return true}return p0(kind,C,o,a)}}
+
+/* ---------- ánh sáng + hình chìa khóa trên giường ---------- */
+let GLI=null,KYI=null,NMI=null;
+function glowImg(){
+  if(GLI)return GLI;
+  const c=mkc(32,32),g=c.getContext('2d'),r=g.createRadialGradient(16,16,1,16,16,16);
+  r.addColorStop(0,'rgba(255,250,220,.95)');r.addColorStop(.45,'rgba(255,230,150,.3)');r.addColorStop(1,'rgba(255,220,120,0)');
+  g.fillStyle=r;g.fillRect(0,0,32,32);return GLI=c}
+function keyImg(){
+  if(KYI)return KYI;
+  const c=mkc(16,8),g=c.getContext('2d');
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){const d=Math.hypot(x+.5-4,y+.5-4);if(d<=3.4&&d>=1.5){g.fillStyle=d>2.8?'#b8861a':'#ffd23f';g.fillRect(x,y,1,1)}}
+  g.fillStyle='#ffd23f';g.fillRect(7,3,8,2);g.fillStyle='#fff3a0';g.fillRect(7,3,8,1);
+  g.fillStyle='#ffd23f';g.fillRect(12,5,2,2);g.fillRect(10,5,1,2);g.fillStyle='#b8861a';g.fillRect(7,4,8,1);
+  return KYI=c}
+function nameImg(){
+  if(NMI)return NMI;
+  const t='Y TÁ LIM',m=mkc(10,10).getContext('2d');m.font='bold 8px monospace';
+  const w=Math.ceil(m.measureText(t).width)+10,c=mkc(w,14),g=c.getContext('2d');
+  g.fillStyle='#000';g.fillRect(0,0,w,14);g.fillStyle='#fff';g.fillRect(1,1,w-2,12);
+  g.font='bold 8px monospace';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#1a6fb0';g.fillText(t,w/2,7.5);
+  return NMI=c}
+function keyFR(f){                                  /* nhìn từ trên xuống (giấc mơ) */
+  if(S.keyTaken)return;
+  const b=keyBed(f);if(!b)return;
+  const vw=CW/IS,vh=CH/IS,x=b.px+16,y=b.py+12;
+  if(x<camX-20||x>camX+vw+20||y<camY-20||y>camY+vh+20)return;
+  cx.save();cx.globalCompositeOperation='lighter';
+  const a=.4+.15*Math.sin(frame*.1),g=cx.createRadialGradient(x,y,1,x,y,18);
+  g.addColorStop(0,'rgba(255,250,220,'+a.toFixed(3)+')');g.addColorStop(1,'rgba(255,230,150,0)');
+  cx.fillStyle=g;cx.fillRect(x-18,y-18,36,36);cx.restore();cx.globalAlpha=1;
+  cx.save();cx.imageSmoothingEnabled=false;cx.drawImage(keyImg(),Math.round(x-8),Math.round(y-4));cx.restore();
+  if((frame>>4)%3===0)R('#ffffff',x+4,y-3,1,1)}
+/* ---------- billboard (góc nhìn thứ nhất của kí ức) ---------- */
+function bills(P,B){
+  if(P.fl===FM+BI&&!S.keyTaken){
+    const f=flo(),b=f&&keyBed(f);
+    if(b){
+      const x=b.px+16,y=b.py+12;
+      if(Math.abs(x-P.x)<260&&Math.abs(y-P.y)<260){
+        B.push({x,y,img:glowImg(),wT:1.2,hT:1.2,pad:-.85,a:.45+.2*Math.sin(frame*.1),add:1,nf:1});
+        B.push({x,y,img:keyImg(),wT:.6,hT:.3,pad:-3.5,a:1,nf:1})}}}
+  const q=nurseOf();
+  if(q&&q.fl===P.fl&&Math.hypot(q.x-P.x,q.y-P.y)<300){
+    const im=nameImg();
+    B.push({x:q.x,y:q.y,img:im,wT:im.width/12,hT:14/12,pad:-2.85/(14/12),a:1,nf:1})}}
+function hookBills(){
+  if(_hb||!window.GMEM||typeof GMEM.bills!=='function')return;
+  _hb=true;const b0=GMEM.bills;
+  GMEM.bills=function(P,B){b0(P,B);try{bills(P,B)}catch(e){oops('bills',e)}}}
+
+/* ================= TƯƠNG TÁC ================= */
+const modal=()=>{const a=$('abAsk'),iv=$('inv'),rd=$('cdRead');return !!RD||!!TK||!!trans||!!(a&&!a.hidden)||!!(iv&&!iv.hidden)||!!(rd&&!rd.hidden)};
+const nurseOf=()=>NSP&&ins.includes(NSP)?NSP:null;
+const nearN=P=>{const q=nurseOf();return q&&!q.leave&&q.fl===P.fl&&Math.hypot(P.x-q.x,P.y-q.y)<28?q:null};
+function target(P){
+  if(P.fl!==F0+BI&&P.fl!==FM+BI)return null;
+  const f=flo();if(!f)return null;
+  const lx=P.x/T-DX0,ly=P.y/T-DY0,o=f.nsafe;
+  if(o&&o.k&&lx>=39&&lx<44&&ly>=23&&ly<27&&Math.hypot(P.x-(o.px+4),P.y-(o.py+4))<26)return{k:'safe'};   /* phải đứng BÊN TRONG tủ đông */
+  const b=keyBed(f);
+  if(b&&!S.keyTaken&&Math.hypot(P.x-(b.px+16),P.y-(b.py+12))<30)return{k:'key'};
+  return null}
+function takePotion(P){
+  const n=P.pl;
+  if(window.giveItem(n,'thuocP')){S.potion=1;save();cap('P'+n+' lấy được một lọ thuốc nhỏ dán nhãn chữ "P" từ két sắt.')}
+  else cap('Túi đồ đã đầy, lọ thuốc vẫn nằm trong két. Dọn bớt đồ (B) rồi quay lại.')}
+function act(P,t){
+  const n=P.pl;
+  if(t.k==='key'){
+    if(window.giveItem(n,'safekey')){S.keyTaken=1;save();cap('P'+n+' tìm thấy một chiếc chìa khóa nhỏ bị bỏ quên dưới gối của thủy thủ. Trên chìa khắc chữ "KÉT".')}
+    return}
+  if(S.open){
+    if(S.potion)cap('Két sắt đã mở, bên trong trống rỗng.');else takePotion(P);
+    return}
+  if(!bagOf(n).includes('safekey')){cap('Một chiếc két sắt bằng thép, phủ đầy sương giá, khóa chặt. Cần chìa khóa để mở.');return}
+  if(!window.takeItem(n,'safekey'))return;
+  S.open=1;save();
+  try{shake=Math.max(shake,5)}catch(_){}
+  cap('Tách! Chìa khóa vừa khít ổ, cánh két sắt bật mở...');
+  takePotion(P)}
+addEventListener('keydown',e=>{
+  if(RD){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!e.repeat){const k=e.key.toLowerCase();if(k==='e'||k==='escape'||k==='enter'||k===' ')closeRead()}
+    return}
+  if(e.target.tagName==='INPUT'||e.repeat||e.key.toLowerCase()!=='e'||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(state!=='island'||modal())return;
+  const P=ins.find(p=>p.pl===sel);if(!P||P.cl||P.mcl||P.gk)return;
+  if(nearN(P)){e.stopImmediatePropagation();e.preventDefault();nOpen(P);return}
+  const t=target(P);if(!t)return;
+  e.stopImmediatePropagation();e.preventDefault();act(P,t)},true);
+
+/* ---------- gợi ý ---------- */
+const sty=document.createElement('style');
+sty.textContent='#nsHint{position:absolute;left:50%;bottom:138px;transform:translateX(-50%);padding:6px 12px;background:rgba(0,0,0,.75);border:2px solid #7ab8e6;color:#fff;font:600 13px monospace;z-index:20;pointer-events:none;white-space:nowrap;line-height:1.4}'+
+ '#nsRead{position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(0,0,8,.82);line-height:1.4;cursor:pointer}';
+document.head.appendChild(sty);
+const hi=document.createElement('div');hi.id='nsHint';hi.hidden=true;$('stage').appendChild(hi);
+setInterval(()=>{
+  try{
+    const P=ins.find(p=>p.pl===sel);let txt='';
+    if(state==='island'&&P&&!P.cl&&!P.mcl&&!P.gk&&!modal()){
+      if(nearN(P))txt='E: Nói chuyện với y tá Lim';
+      else{
+        const t=target(P);
+        if(t)txt=t.k==='key'?'E: Nhặt chìa khóa':S.open?(S.potion?'E: Két sắt (trống)':'E: Lấy lọ thuốc'):bagOf(P.pl).includes('safekey')?'E: Mở két sắt':'E: Két sắt (khóa)'}}
+    hi.hidden=!txt;if(txt)hi.textContent=txt
+  }catch(e){oops('hint',e)}},100);
+
+/* ================= ĐƠN THUỐC (xem trong túi đồ) ================= */
+const rd=document.createElement('div');rd.id='nsRead';rd.hidden=true;$('stage').appendChild(rd);
+function closeRead(){RD=null;rd.hidden=true;rd.innerHTML=''}
+rd.onclick=closeRead;
+function showRx(n){
+  rd.innerHTML='';
+  const d=document.createElement('div');
+  d.style.cssText='background:linear-gradient(#fbfbf6,#eceee6);color:#1f2a3a;font:600 15px/1.5 "Courier New",monospace;padding:20px 22px;width:min(86%,340px);box-shadow:4px 6px 0 rgba(0,0,0,.5);border:2px solid #9fb0c0;transform:rotate(-1deg)';
+  d.innerHTML='<div style="text-align:center;font-weight:700;letter-spacing:.12em;color:#c0392b">✚ ĐƠN THUỐC ✚</div>'+
+    '<div style="text-align:center;font-size:12px;font-weight:400;margin-bottom:6px">Du thuyền Danova · Phòng y tế</div>'+
+    '<hr style="border:0;border-top:1px dashed #8a99a8">'+
+    '<div style="font-size:13px;font-weight:400;margin:6px 0">Bệnh nhân: P'+(+n||1)+'<br>Chẩn đoán: đau đầu, choáng váng sau khi ngã</div>'+
+    '<hr style="border:0;border-top:1px dashed #8a99a8">'+
+    '<div style="font:italic 700 34px/1.2 \'Segoe Print\',\'Bradley Hand\',cursive;margin:12px 0 12px 10px;color:#14325a">℞ &nbsp;P</div>'+
+    '<hr style="border:0;border-top:1px dashed #8a99a8">'+
+    '<div style="text-align:right;font-size:13px;font-weight:400;margin-top:6px">Y tá Lim</div>';
+  rd.appendChild(d);
+  const f=document.createElement('div');f.textContent='Bấm E / Esc hoặc bấm vào màn hình để đóng';
+  f.style.cssText='font:600 12px monospace;color:#cfd8e0';rd.appendChild(f);
+  rd.hidden=false;RD=1;
+  try{if(document.pointerLockElement)document.exitPointerLock()}catch(_){}
+  for(const k in keys)keys[k]=0}
+const selId=()=>{const g=$('invGrid');if(!g)return null;const i=[...g.children].findIndex(c=>c.classList.contains('sel'));return i>=0?bagOf(sel)[i]:null};
+const rb=document.createElement('button');rb.className='btn';rb.id='invRx';rb.textContent='Đọc đơn';rb.hidden=true;
+$('invUse').after(rb);
+rb.onclick=()=>{if(selId()==='donthuoc')showRx(sel)};
+setInterval(()=>{const iv=$('inv');if(!iv||iv.hidden){rb.hidden=true;return}rb.hidden=selId()!=='donthuoc'},150);
+
+/* ================= HỘI THOẠI Y TÁ LIM ================= */
+const NN=[
+  {t:'(Một cô y tá mặc đồng phục trắng, đeo túi cứu thương, đang cúi nhìn bạn đầy lo lắng.) Ơ, bạn tỉnh rồi! Cảm ơn trời đất. Tôi là Lim, y tá của du thuyền Danova.',o:[{t:'Tôi... đang ở đâu thế này?',go:1}]},
+  {t:'Bạn đang nằm trên giường trong phòng ngủ của mình. Lúc nãy tôi xuống tầng hầm của thuyền lấy ít thuốc thì thấy bạn nằm gục dưới sàn, bất tỉnh. Tôi đã nhờ người đỡ bạn về đây.',o:[{t:'Tầng hầm ư? Tôi xuống đó làm gì chứ?',go:2},{t:'Cảm ơn cô đã cứu tôi.',go:3}]},
+  {t:'Chuyện đó thì tôi cũng không rõ. Tầng hầm toàn kho chứa đồ với phòng máy, đâu phải chỗ khách nên lui tới. Bạn có nhớ gì không?',o:[{t:'Đầu tôi đau như búa bổ, chẳng nhớ gì cả...',go:3}]},
+  {t:'Chắc bạn bị va đầu khi ngã rồi, đừng lo. Tôi đã kê cho bạn một đơn thuốc đau đầu đây. Hãy đi tìm và uống thuốc đó, bạn sẽ khá hơn nhiều.',o:[{t:'Nhận đơn thuốc',act:'rx'}]},
+  {t:'Tôi chỉ nhớ thuốc quý trên tàu được cất trong két sắt ở kho lạnh dưới tầng hầm. Còn chìa khóa thì mấy anh thủy thủ hay để quên trên giường của họ lắm. Tôi phải đi xem các phòng khác đây, bạn nhớ cẩn thận nhé.',o:[{t:'Tôi hiểu rồi, cảm ơn cô Lim',end:1}]},
+  {t:'Bạn đỡ hơn chưa? Nhớ tìm loại thuốc ghi trong đơn rồi uống nhé. Kho lạnh, két sắt, còn chìa khóa thì hỏi... giường của các thủy thủ.',o:[{t:'Vâng, tôi sẽ đi tìm',end:1}]},
+  {t:'Túi đồ của bạn đã đầy, tôi không đưa đơn thuốc được. Dọn bớt đồ (phím B) rồi nói chuyện lại với tôi nhé.',o:[{t:'Tôi hiểu rồi',end:1}]}];
+function nRender(){
+  const n=NN[TK.node],o=$('dO');
+  $('dlg').hidden=false;$('dN').textContent='Y tá Lim (nói với P'+TK.P.pl+')';$('dT').textContent=n.t;o.innerHTML='';
+  n.o.forEach((a,i)=>{const b=document.createElement('button');b.className='btn';b.textContent=(i+1)+'. '+a.t;b.onclick=()=>nPick(a);o.append(b)});
+  o.firstChild.focus()}
+function nPick(a){
+  if(!TK||!TK.nurse)return;
+  if(a.end){closeTalk();return}
+  if(a.act==='rx'){
+    const n=TK.P.pl;
+    if(window.giveItem(n,'donthuoc')){S.rx[n]=1;save();TK.node=4}else TK.node=6;
+    nRender();return}
+  TK.node=a.go;nRender()}
+function nOpen(P){
+  const n=P.pl,node=S.rx[n]?5:(S.met[n]?3:0);
+  S.met[n]=1;save();
+  TK={P,nurse:1,node};$('tk').hidden=true;nRender()}
+const _closeTalk=closeTalk;
+closeTalk=function(){
+  if(TK&&TK.nurse){const n=TK.P.pl;TK=null;$('dlg').hidden=true;if(S.rx[n])startLeave();return}
+  _closeTalk()};
+
+/* ================= XUẤT HIỆN / RỜI ĐI ================= */
+const playerRoom=n=>{const Rm=YT.rooms(),occ=Rm.map((_,k)=>k).filter(k=>!EMPTY.includes(k));return Rm[occ[(n-1)%occ.length]]};
+function spawnNurse(P){
+  const Y=YT.floors(),f0=Y&&Y[0],rm=playerRoom(P.pl);
+  if(!f0||!rm)return false;
+  const px=P.x/T,py=P.y/T,yaw=P.yaw||0,bx=Math.floor(px+Math.cos(yaw)*2.3),by=Math.floor(py+Math.sin(yaw)*2.3);
+  let best=null;
+  for(let r=0;r<=8&&!best;r++)for(let dy=-r;dy<=r&&!best;dy++)for(let dx=-r;dx<=r;dx++){
+    if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+    const x=bx+dx,y=by+dy,row=f0.im[y];
+    if(!row||row[x]!==0||f0.kd[y][x]!==2||f0.RID[y][x]!==rm.id)continue;
+    if(Math.hypot(x+.5-px,y+.5-py)<1.4)continue;
+    best=[x,y];break}
+  if(!best)return false;
+  const x=best[0]*T+4,y=best[1]*T+4;
+  const p={k:'woman',pl:0,cls:'y',mem:1,nurse:1,mroom:rm.id,evt:1,gk:1,role:'Y tá Lim',look:'nurseLim',c:'#f6f8fc',skin:'#f7d9c0',hair:'#3a2a24',
+    x,y,tx:x,ty:y,sp:.45,path:[],ph:1,wait:1e9,moving:0,vis:1,delay:0,hide:0,fl:FM,
+    n:{hu:20,fa:10,sl:5},act:'idle',t:0,cd:1e9,goal:null,say:'',tool:null,
+    g2:{st:'act',t:1e9,sp0:.45,plan:[],rp:0,fail:0,wt:0,tgt:null,rm:null,walk:0,wlim:1e9}};
+  ins.push(p);NSP=p;return true}
+function startLeave(){
+  const q=nurseOf();if(!q||q.leave)return;
+  const rm=YT.rooms()[(q.mroom|0)-1];
+  if(!rm){ins=ins.filter(p=>p!==q);NSP=null;return}
+  const ox=DX0+rm.w+7,oy=rm.n?DY0+rm.wallY+3:DY0+rm.wallY-3;
+  const a=bfs(q.fl,Math.floor(q.x/T),Math.floor(q.y/T),ox,oy);
+  q.leave={t:0,ox,oy};
+  if(a&&a.length){q.path=a;q.tx=q.x;q.ty=q.y}else q.leave.t=99}
+let prevMem=false,spawned=false;
+function tick(dt){
+  ensure();hookBSM();hookBills();
+  const P=ins.find(p=>p.pl===sel&&inMem(p.fl))||null;
+  if(P&&!prevMem)spawned=false;
+  prevMem=!!P;
+  if(NSP&&!ins.includes(NSP))NSP=null;
+  /* vừa mở mắt trong kí ức: y tá đã đứng sẵn trước giường */
+  if(P&&!spawned&&!S.rx[P.pl]&&P.fl===FM&&now()-(P.wakeT||0)<20){spawned=true;if(!NSP)spawnNurse(P)}
+  const q=nurseOf();if(!q)return;
+  if(q.leave){
+    q.leave.t+=dt;
+    if(Math.hypot(q.x-(q.leave.ox*T+4),q.y-(q.leave.oy*T+4))<8||q.leave.t>16){ins=ins.filter(p=>p!==q);NSP=null}
+    return}
+  /* mở mắt xong (~3 giây) thì y tá bắt chuyện lần đầu */
+  if(P&&!S.met[P.pl]&&P.fl===q.fl&&P.wakeT&&now()-P.wakeT>=3.2&&!modal())nOpen(P)}
+const _step=step;
+step=function(){_step();if(state!=='island')return;try{tick(Math.min(.25,DM||.016))}catch(e){oops('tick',e)}};
+
+/* ---------- vòng đời game ---------- */
+const _gen=gen;gen=function(sd){_gen(sd);NSP=null;load();save();try{ensure()}catch(e){oops('gen',e)}};
+const _mk=mkPeople;mkPeople=function(){_mk();NSP=null;spawned=false;S=defS();save()};
+if(typeof YT.rebuild==='function'){const rbd=YT.rebuild;YT.rebuild=function(){rbd();try{ensure()}catch(e){oops('rebuild',e)}}}
+try{ensure()}catch(e){oops('init',e)}
+
+/* TODO: công dụng thuốc P. Khi muốn thêm, viết hàm uống thuốc rồi gọi từ nút "Dùng"/"Uống" trong túi đồ
+   (kiểm tra window.nurseSys.hasP(n), takeItem(n,'thuocP') rồi áp dụng hiệu ứng). */
+window.nurseSys={state:()=>S,hasP:n=>bagOf(n).includes('thuocP'),nurse:()=>nurseOf(),
+  forceKeyBed:i=>{S.keyBed=((i|0)%6+6)%6;S.keyTaken=0;save()}};
+console.log('[nurse] đã nạp OK (y tá Lim, đơn thuốc, két sắt, chìa khóa ở giường thủy thủ)');
+})();
