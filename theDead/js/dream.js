@@ -218,7 +218,8 @@ function tryBed(P){
   if(rid===undefined){cap('Bạn chưa có phòng riêng. Hãy lấy chìa khóa từ Quản gia và mở một phòng khách trước.');return true}
   if(b.room!==rid){cap('Đây không phải giường của bạn. Hãy ngủ ở phòng khách bạn đã mở khóa.');return true}
   const h=hour();
-  if(!(DR[n]||h>=20||h<6)){cap('Bạn chưa buồn ngủ. Hãy quay lại sau 20:00.');return true}
+  const dreamOn=!!(window.yachtDream&&window.yachtDream.clock().on);   /* có người đã vào giấc mơ thì cho ngủ theo luôn */
+  if(!(DR[n]||dreamOn||h>=20||h<6)){cap('Bạn chưa buồn ngủ. Hãy quay lại sau 20:00.');return true}
   sleep(P,b);return true}
 function sleep(P,b){
   const n=P.pl;
@@ -999,9 +1000,10 @@ function tick(dt){
     YG.on=1;YG.pend=0;YG.g=START_G;gm=START_G;lastMin=-1}
   if(YG.on){const h=(6+YG.g/60)%24;YG.g+=dt*((h>=6&&h<23)?2:1);gm=YG.g}   /* 6h-23h: x2, đêm: x1 */
   if(YG.pend&&(YG.pt+=dt)>5)YG.pend=0;
-  if(!YG.on&&!YG.pend){
-    const part=allPl().filter(p=>ACC[p.pl]);
-    if(part.length&&part.every(p=>p.fl===2&&p.act==='sleep'&&!DONE[p.pl])){
+  if(!YG.pend){
+    /* ai nằm ngủ trước thì vào trước, không cần đợi cả nhóm; người ngủ sau cũng vào được */
+    const part=allPl().filter(p=>ACC[p.pl]&&p.fl===2&&p.act==='sleep'&&!DONE[p.pl]);
+    if(part.length){
       DT+=dt;if(DT>=1.6&&!trans&&!window.SWACT){DT=0;startDream(part)}}
     else DT=0}
   allPl().forEach(P=>{const i=P.fl-F0;if(i>=0&&i<NF)stairCheck(P,i)});
